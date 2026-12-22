@@ -2,104 +2,71 @@
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Ghazisa/SDAIA_Data_Engineering_Project/blob/main/notebooks/Madad.ipynb)
 
-Capstone project for **Madad · Modern Data Engineering**, a three-day PySpark and Delta Lake workshop adapted from the [SDAIA Academy](https://github.com/SDAIAAcademy) AE-306 reference.
+My capstone project for the **Madad · Modern Data Engineering** workshop, guided by [SDAIA Academy](https://github.com/SDAIAAcademy) AE-306.
 
-> **Status:** Days 1 and 2 complete. Bronze, Silver, Quarantine and Gold are built and verified. Day 3 is in progress.
+**Status:** all three days are complete. Please review [`notebooks/Madad.ipynb`](notebooks/Madad.ipynb) on the `main` branch.
 
-## Business question
+## The problem
 
-At 09:00 UTC, what did we actually know about each order that needs follow-up? The goal is an auditable, point-in-time dataset that a modelling team could later use to predict late shipments. No model is trained or deployed in this project.
+Order events can arrive late, arrive twice, or have missing values. The team needs one clear answer: **at 09:00 UTC, what did we really know about each order?**
 
 ## Who benefits
 
-- **Fulfilment team:** the real status of each order at follow-up time.
-- **Data and quality team:** which source file a record came from, why it was rejected, and how outputs were recovered after an error.
-- **Modelling team:** clean snapshots that do not include information that arrived after decision time.
+- **Fulfilment team:** sees the real status of each order.
+- **Data team:** can trace every record and see why it was rejected.
+- **Modelling team:** gets clean data for later use.
 
-## Architecture
+This project prepares data only. It does not train a model.
+
+## How it works
 
 ```mermaid
 flowchart LR
-    RAW["Raw JSON Lines<br/>source/initial.jsonl"] --> BRONZE[("Bronze<br/>Delta table")]
-    BRONZE --> SILVER[("Silver<br/>valid events")]
-    BRONZE --> QUAR[("Quarantine<br/>rejected arrivals")]
-    SILVER --> GOLD[("Gold<br/>09:00 UTC snapshots")]
-    STREAM["New file drops<br/>Structured Streaming"] -.-> BRONZE
+    A["Batch file"] --> B[("Bronze")]
+    S["Streamed files"] --> B
+    B --> C[("Silver")]
+    B --> Q[("Quarantine")]
+    B --> R[("Replay audit")]
+    C --> G[("Gold")]
 ```
 
-Solid arrows: built on Days 1 and 2. Dotted arrow: Day 3.
+- **Bronze:** every record, exactly as it arrived.
+- **Silver:** valid events, one row per event.
+- **Quarantine:** rejected records with the reason.
+- **Replay audit:** events that were sent again.
+- **Gold:** one row per order per day, using only what happened **and** arrived before 09:00 UTC.
 
-**Snapshot rule:** an event enters the 09:00 UTC snapshot only if both its event time and its arrival time are strictly before 09:00.
+## How to run
 
-## Stack
+1. Open the notebook in Colab with the badge above, on a CPU runtime.
+2. Run the two Setup cells and wait for `Setup OK`.
+3. Run Day 1, Day 2 and Day 3 in order, then the self-check.
 
-- Google Colab, CPU runtime
-- PySpark 4.0.1 and Delta Lake 4.0.0 (`delta-spark`)
-- Java 17 or 21
-- Local Spark (`local[2]`), session time zone UTC
-- Synthetic data only
+It needs internet for the first setup, but no API key or GPU. If the runtime resets, start again from Setup.
 
-## How to run from scratch
+**Tools:** PySpark 4.0.1, Delta Lake 4.0.0, Java 17 or 21.
 
-1. Open [`notebooks/Madad.ipynb`](notebooks/Madad.ipynb) in Colab with the badge above, and use a CPU runtime.
-2. Run the two Setup cells. Wait for `Setup OK • Spark 4.0.1 • Delta 4.0.0 • UTC`.
-3. Run Day 1, then Day 2, in order. Each code cell ends with a `PASS` line.
+## Results
 
-The workspace is a temporary folder. If the runtime resets, run Setup and the earlier days again.
+| Day | Result | Evidence in the notebook |
+|---|---|---|
+| 1 | 12 records in Bronze. ETL and ELT both gave O1, O2, O3 | Day 1 cells |
+| 2 | 12 = 9 valid + 2 quarantined + 1 replay, with 5 Gold rows | Day 2, cells 1 and 2 |
+| 2 | A bad input was blocked, Gold did not change, and only 10 Nov was rebuilt | Day 2, cell 3 |
+| 3 | The stream read 2 then 3 records, and a rerun read 0 | Day 3, cell 1 |
+| 3 | 17 = 12 valid + 3 quarantined + 2 replays, with 5 Gold rows. Batch and streaming matched | Day 3, cell 2 |
+| Check | Technical self-check: 65 / 65 (not the project grade) | Last cell |
 
-## Day 1: Land the data
+**Why is A16 not a second event?** It is the same shipment (`E04`) sent again, so Silver keeps it once.
 
-- Wrote 12 synthetic order events to `source/initial.jsonl` and loaded them into a **Delta Bronze** table, keeping the original line in `payload` and the file name in `source_file`.
-- Bronze keeps every arrival, including the replay `A10`, `A11` with no `event_id`, and `A12` with an unknown event type.
-- Compared **ETL** and **ELT** on one question: which orders have a valid `CREATED` event on 10 November 2026? Both returned O1, O2, O3.
-
-| Check | Result |
-|---|---|
-| Arrivals in source and in Bronze | 12 and 12 |
-| Original JSON text and source file kept | Yes |
-| ETL answer / ELT answer | O1, O2, O3 / O1, O2, O3 |
-| Bronze read from a new Spark session | Same row count |
-
-## Day 2: Validate and publish
-
-- Applied a data contract to every Bronze arrival: required keys, approved warehouse (`N`, `S`), approved event type, and valid times.
-- **Silver** keeps one valid event per `event_id` (the earliest valid arrival).
-- **Quarantine** keeps rejected arrivals with a reason. A matching resend goes to a separate replay audit and does not become a second event.
-- **Gold** publishes one row per eligible order per day at 09:00 UTC.
-- Tested a broken input on purpose (delivery before shipment for O1). The quality gate rejected it, and Gold did not change. Then rebuilt only 10 November.
-
-| Check | Result |
-|---|---|
-| Arrivals = Silver + Quarantine + replays | 12 = 9 + 2 + 1 |
-| Quarantine | A11 `missing_key`, A12 `unknown_event_type` |
-| Replay audit | A10 `exact_replay` |
-| Gold rows | 5 (O1, O2, O3 on 10 Nov; O4, O5 on 11 Nov) |
-| Strict cutoff | O3's shipment arrived at exactly 09:00, so O3 shows `was_shipped = 0` |
-| Quality gate | `delivery_before_shipment: O1`, no new Gold version |
-| Targeted backfill | 10 Nov rebuilt, 11 Nov unchanged |
-
-Evidence: the `PASS` lines and the printed tables under each Day 1 and Day 2 cell in the notebook.
-
-## Progress
-
-- [x] Day 1: Land raw data in Bronze
-- [x] Day 2: Validate, Silver and Quarantine, point-in-time Gold
-- [ ] Day 3: Stream new arrivals and reconcile
-- [ ] Technical self-check report
+**Why is E15 not in the 09:00 snapshot?** It happened at 08:55 but arrived at 10:05, so nobody knew about it at 09:00.
 
 ## Limitations
 
-- 12 synthetic events. Results show correctness, not performance.
-- The ETL and ELT query-plan comparison (`explain()`) is not a benchmark.
-- Delta tables live in Colab's temporary storage and are lost when the runtime resets.
-
-## Repository layout
-
-```
-README.md
-notebooks/Madad.ipynb
-```
+- The data is small and synthetic, so it does not show speed or scale.
+- The stream reads local files. It is not a real-time service.
+- The tables are temporary and are lost when the runtime resets.
 
 ## Credits
 
-Starting notebook from the Madad workshop, guided by the [SDAIA Academy](https://github.com/SDAIAAcademy) AE-306 reference. The run, results and documentation are my own.
+The starter code and data come from the [Madad workshop repository](https://github.com/almiyead-rgb/madad-ae306-data-engineering-labs) by Meaad Al-Marri. The notes and results are from this project's own run.
