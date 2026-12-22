@@ -51,11 +51,33 @@ python -m pytest
 
 Each `run.py` makes one API call. `python run.py --no-fetch` rebuilds from files already landed. Output goes to `data/`, which git ignores.
 
+## Scheduled fetch
+
+`.github/workflows/weather-fetch.yml` fetches every 3 hours and commits the raw file to the `weather-data` branch, under `landing/`. It starts once the workflow is on `main`. On other branches it only tests the fetch and saves nothing.
+
+To build the tables from the collected files, clone that branch as the `data` folder (move any existing `data` folder away first):
+
+```bash
+git clone --single-branch -b weather-data https://github.com/Ghazisa/SDAIA_Data_Engineering_Project.git data
+```
+
+```bash
+python run.py --no-fetch
+```
+
+Later, get the new files and run the build again:
+
+```bash
+git -C data pull
+```
+
 ## Limitations
 
 - The weather comes from models, not station readings. "Forecast accuracy" compares a forecast with a later model estimate, not with a measurement. It stays empty until fetches are at least an hour or so apart.
 - Dust is not measured directly; low visibility is only a partial sign of it.
 - The free Open-Meteo API is for non-commercial use. A commercial product needs a paid plan.
-- Fetches are not scheduled yet, and data from the Saudi open data portal is not connected yet.
+- GitHub can start scheduled runs late or skip one, so gaps between fetches vary. A failed run shows in the Actions tab.
+- Only raw files are collected on schedule. The tables are still built by hand.
+- Data from the Saudi open data portal is not connected yet.
 
 Weather data by [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0.

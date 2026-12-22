@@ -1,4 +1,5 @@
 """Fetch hourly weather from Open-Meteo and land the untouched response as one JSON Lines file."""
+import argparse
 import json
 import os
 import time
@@ -57,3 +58,9 @@ def land(responses, landing, fetched_at=None):
 
 def ingest(landing):
     return land(fetch(build_url()), landing)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Fetch once and land the raw file.")
+    parser.add_argument("--landing", default=str(Path(__file__).parent / "data" / "landing"))
+    print("Landed", ingest(parser.parse_args().landing))

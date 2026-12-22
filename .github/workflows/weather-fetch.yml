@@ -1,0 +1,46 @@
+name: Weather fetch
+
+on:
+  schedule:
+    - cron: "23 */3 * * *" # every 3 hours, UTC; GitHub only runs this from the default branch
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/weather-fetch.yml
+      - weather_risk/ingest.py
+      - weather_risk/config.py
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weather-fetch-${{ github.ref }}
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Fetch from Open-Meteo
+        run: python3 weather_risk/ingest.py --landing "$RUNNER_TEMP/new"
+
+      # Other branches only prove that the fetch works.
+      - name: Save to the weather-data branch
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin weather-data; then
+            git fetch --depth 1 origin weather-data
+            git switch --force-create weather-data FETCH_HEAD
+          else
+            git switch --orphan weather-data
+          fi
+          mkdir -p landing
+          cp "$RUNNER_TEMP"/new/*.jsonl landing/
+          git add landing
+          git commit -m "Add weather fetch $(date -u +%FT%TZ)"
+          git push origin weather-data
