@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+import dashboard
 import ingest
 import pipeline
 from config import CITIES, EXPECTED_UNITS
@@ -145,3 +146,14 @@ def test_incomplete_api_reply_is_not_landed(tmp_path):
     with pytest.raises(ValueError):
         ingest.land([response({})], tmp_path)
     assert not list(tmp_path.iterdir())
+
+
+def test_dashboard_holds_working_hours_only(spark, tmp_path):
+    land(tmp_path, response({"2026-07-01T14:00": (25.0, 30.0, 50.0, 20000.0),   # 17:00 local
+                             "2026-07-01T15:00": MILD}))                        # 18:00 local
+    tables = pipeline.build(spark, tmp_path)
+    page = dashboard.write_dashboard(tables["gold_hourly_risk"], tmp_path / "page.html").read_text()
+    data = json.loads(page.split('id="data">')[1].split("</script>")[0])
+    assert data["fetched_at"] == "2026-07-01T05:30:00Z"
+    assert [(h["day"], h["hour"], h["risk"]) for h in data["hours"] if h["city"] == "Riyadh"] == [
+        ("2026-07-01", 17, "STOP")]

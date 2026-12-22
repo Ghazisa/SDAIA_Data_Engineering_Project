@@ -49,7 +49,7 @@ python run.py
 python -m pytest
 ```
 
-Each `run.py` makes one API call. `python run.py --no-fetch` rebuilds from files already landed. Output goes to `data/`, which git ignores.
+Each `run.py` makes one API call. `python run.py --no-fetch` rebuilds from files already landed. Output goes to `data/`, which git ignores. Open `data/dashboard.html` in a browser for the Arabic dashboard.
 
 ## Scheduled fetch
 
@@ -77,7 +77,7 @@ git -C data pull
 - Dust is not measured directly; low visibility is only a partial sign of it.
 - The free Open-Meteo API is for non-commercial use. A commercial product needs a paid plan.
 - GitHub can start scheduled runs late or skip one, so gaps between fetches vary. A failed run shows in the Actions tab.
-- Only raw files are collected on schedule. The tables are still built by hand.
+- Only raw files are collected on schedule. The tables and dashboard are still built by hand.
 - Data from the Saudi open data portal is not connected yet.
 
 Weather data by [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0.

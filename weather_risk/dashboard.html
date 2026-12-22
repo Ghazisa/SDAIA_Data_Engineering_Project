@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>لوحة مخاطر الطقس</title>
+<meta name="claude:search" content="لوحة عربية تعرض ساعات العمل الآمنة والخطرة لمواقع البناء في خمس مدن سعودية. يختار القارئ اليوم ويشوف شبكة مدن وساعات ملونة مع سبب كل تحذير. Arabic weather risk dashboard, construction safety heatmap.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#191919,#efefef);--mute:light-dark(#595959,#a8a8a8);--line:light-dark(#d9d9d9,#303747);--ok:light-dark(#e6ebfb,#1c2747);--head:light-dark(#1240e0,#10236e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",Tahoma,sans-serif;overflow-x:clip}
+header{background:var(--head);color:#fff;padding:28px 0}
+.w{max-width:1100px;margin:auto;padding-inline:16px}
+h1{font-size:clamp(26px,4vw,36px);line-height:1.3;text-wrap:balance;margin:0 0 8px}h2{font-size:22px;margin:40px 0 8px}p{margin:0 0 12px;max-width:70ch}
+#days{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0}
+button{font:inherit;color:inherit;border:1px solid var(--line);background:none;min-height:44px;padding:4px 16px;border-radius:6px;cursor:pointer}
+#days button[aria-pressed=true]{background:var(--head);color:#fff;border-color:var(--head)}
+:focus-visible{outline:3px solid #fbb315;outline-offset:2px}
+.row{display:grid;grid-template-columns:120px minmax(0,1fr) 110px;gap:12px;align-items:center;margin-bottom:8px}
+.cells{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:2px}
+.cells button,.cells i{min-height:48px;padding:0;border:0;border-radius:4px;font-weight:700;font-style:normal;text-align:center}
+.cells i{border:1px dashed var(--line)}
+.OK{background:var(--ok)}.CAUTION{background:#fbb315;color:#0b0b0b}.STOP{background:#dc3c3d;color:#fff}
+.cells button[aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--ink)}
+.axis{font-size:13px;color:var(--mute)}.axis span{text-align:center}.sum{font-size:14px}
+.key{display:flex;flex-wrap:wrap;gap:16px;font-size:14px}.key b{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:4px;margin-inline-end:6px}
+#detail{border-block:1px solid var(--line);padding:12px 0;margin:16px 0;min-height:52px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:start;padding:10px 6px;border-bottom:1px solid var(--line)}
+#old{background:#fbb315;color:#0b0b0b;padding:10px 0}footer{color:var(--mute);font-size:14px;padding:32px 0}a{color:inherit}
+@media(max-width:640px){.row{grid-template-columns:1fr auto;gap:4px 8px;margin-bottom:16px}.cells{grid-column:1/-1;grid-row:2}.axis .cells{grid-row:1}.axis{margin-bottom:4px}table{font-size:14px}}
+</style></head><body>
+<div id="old" hidden><div class="w">هذه البيانات عمرها أكثر من 6 ساعات. شغّل السحب من جديد قبل أي قرار.</div></div>
+<header><div class="w"><h1 id="title"></h1><div id="asof"></div></div></header>
+<main class="w">
+<div id="days" role="group" aria-label="اليوم"></div>
+<div class="key"><span><b class="OK">✓</b>آمن</span><span><b class="CAUTION">!</b>حذر</span><span><b class="STOP">✕</b>توقف</span><span>الخانة المتقطعة: ساعة بدون توقع</span></div>
+<div id="detail" aria-live="polite"></div>
+<div id="grid"></div>
+<h2>ساعات العمل الآمنة لكل يوم</h2>
+<p>من ساعات الدوام المتوقعة، 6 صباحاً إلى 6 مساءً بتوقيت الرياض.</p>
+<table id="plan"></table>
+</main>
+<footer><div class="w"><p>الأرقام توقعات من نماذج طقس، مو قراءات محطات. حدود الرياح (36 و50 كم/س) والرؤية (1000 و200 متر) افتراضات تحتاج اعتماد مختص سلامة.</p><p>بيانات الطقس من <a href="https://open-meteo.com/">Open-Meteo.com</a> برخصة CC BY 4.0.</p></div></footer>
+<script type="application/json" id="data">__DATA__</script>
+<script>{
+const D=JSON.parse(document.getElementById('data').textContent),$=i=>document.getElementById(i)
+const AR={Riyadh:'الرياض',Jeddah:'جدة',Dammam:'الدمام',Madinah:'المدينة المنورة',Abha:'أبها'},RISK={OK:'آمن',CAUTION:'حذر',STOP:'توقف'},MARK={OK:'✓',CAUTION:'!',STOP:'✕'}
+const WHY={wind:'رياح',heat:'حرارة',visibility:'ضعف رؤية',midday_ban:'حظر الظهيرة'}
+const HOURS=[6,7,8,9,10,11,12,13,14,15,16,17],cities=[...new Set(D.hours.map(h=>h.city))].sort(),days=[...new Set(D.hours.map(h=>h.day))].sort()
+const at=(c,d)=>D.hours.filter(h=>h.city===c&&h.day===d),n=(a,r)=>a.filter(h=>h.risk===r).length
+const name=d=>new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(d+'T00:00Z'))
+const clock=h=>`${h%12||12} ${h<12?'صباحاً':h===12?'ظهراً':'مساءً'}`
+let day=days.find(d=>cities.every(c=>at(c,d).length===12))||days[0]
+const el=(t,o={},...k)=>{const e=Object.assign(document.createElement(t),o);e.append(...k);return e}
+const press=(b,on)=>{b.setAttribute('aria-pressed',on);return b}
+function show(h,b){document.querySelectorAll('.cells button').forEach(x=>press(x,x===b))
+ const why=h.reasons?` بسبب ${h.reasons.split(',').map(r=>WHY[r]||r).join(' و')}`:''
+ $('detail').textContent=`${AR[h.city]||h.city}، ${clock(h.hour)}: ${RISK[h.risk]}${why}. هبّات ${h.gust} كم/س، مؤشر الحرارة ${h.heat}°م، الرؤية ${(h.visibility/1000).toFixed(1)} كم.`}
+function draw(){
+ $('days').replaceChildren(...days.map(d=>press(el('button',{textContent:name(d),onclick(){day=d;draw();[...$('days').children][days.indexOf(d)].focus()}}),d===day)))
+ const rank=cities.map(c=>({c,s:n(at(c,day),'STOP'),w:n(at(c,day),'CAUTION')})).sort((a,b)=>b.s-a.s||b.w-a.w),t=rank[0]
+ $('title').textContent=t.s||t.w?`${name(day)}: ${AR[t.c]||t.c} الأكثر خطراً، ${t.s?`ساعات التوقف: ${t.s}`:`ساعات الحذر: ${t.w}`}`:`${name(day)}: كل الساعات المتوقعة آمنة`
+ const axis=el('div',{className:'row axis'},el('span'),el('div',{className:'cells'},...HOURS.map(h=>el('span',{textContent:h}))),el('span'))
+ $('grid').replaceChildren(axis,...cities.map(c=>{const a=at(c,day)
+  return el('div',{className:'row'},el('b',{textContent:AR[c]||c}),el('div',{className:'cells'},...HOURS.map(x=>{const h=a.find(q=>q.hour===x);if(!h)return el('i')
+   const b=press(el('button',{className:h.risk,textContent:MARK[h.risk],ariaLabel:`${AR[c]||c} ${clock(x)} ${RISK[h.risk]}`}),false);b.onclick=b.onfocus=b.onmouseenter=()=>show(h,b);return b})),
+   el('span',{className:'sum',textContent:`${n(a,'OK')} من ${a.length} آمنة`}))}))
+ $('detail').textContent='اختر أي ساعة لعرض السبب والقراءات.'}
+$('plan').append(el('thead',{},el('tr',{},el('th',{textContent:'المدينة'}),...days.map(d=>el('th',{textContent:new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn',{day:'numeric',month:'numeric',timeZone:'UTC'}).format(new Date(d+'T00:00Z'))})))),
+ el('tbody',{},...cities.map(c=>el('tr',{},el('td',{textContent:AR[c]||c}),...days.map(d=>{const a=at(c,d);return el('td',{textContent:a.length?`${n(a,'OK')} من ${a.length}`:'بدون بيانات'})})))))
+const f=new Date(D.fetched_at)
+$('asof').textContent='آخر سحب: '+new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'}).format(f)+' بتوقيت الرياض'
+$('old').hidden=Date.now()-f<216e5
+draw()
+}</script></body></html>

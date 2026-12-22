@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 
+from dashboard import write_dashboard
 from ingest import ingest
 from pipeline import build, get_spark
 
@@ -18,3 +19,4 @@ for name, table in tables.items():
 tables["gold_daily_plan"].orderBy("city", "local_day").show(50, truncate=False)
 tables["gold_hourly_risk"].where("risk <> 'OK'").orderBy("city", "local_ts").select(
     "city", "local_ts", "risk", "reasons", "heat_index_c", "wind_gusts_10m", "visibility").show(20, truncate=False)
+print("Dashboard:", write_dashboard(tables["gold_hourly_risk"], Path(args.data) / "dashboard.html"))
