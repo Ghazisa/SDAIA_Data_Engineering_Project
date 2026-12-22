@@ -3,6 +3,7 @@
 A three-day data engineering project that turns raw order events into a reliable daily snapshot, using PySpark and Delta Lake.
 
 **Developer:** Ghazi Aljubayri
+
 **Project type:** Individual capstone project
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Ghazisa/SDAIA_Data_Engineering_Project/blob/main/notebooks/Madad.ipynb)
